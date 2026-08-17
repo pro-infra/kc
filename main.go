@@ -32,10 +32,15 @@ func findKubeConfig() (string, error) {
 	return path, nil
 }
 
-func chooseContext(file string) {
+func chooseContext(file string, dryRun bool) {
 	k := newKubeconfig(file)
-	result := k.chooseContext("Select Context")
-	fmt.Printf("You choose %q\n", result)
+	if dryRun {
+		result := k.chooseContext("Select Context", os.Stderr)
+		fmt.Println(result)
+		return
+	}
+	result := k.chooseContext("Select Context", os.Stderr)
+	fmt.Fprintf(os.Stderr, "You choose %q\n", result)
 	k.CurrentContext = result
 	err := clientcmd.WriteToFile(k.Config, file)
 	if err != nil {
@@ -45,7 +50,7 @@ func chooseContext(file string) {
 
 func stringInput(desc string) string {
 	reader := bufio.NewReader(os.Stdin)
-	fmt.Print(desc)
+	fmt.Fprint(os.Stderr, desc)
 	outstr, _ := reader.ReadString('\n')
 	return strings.Replace(outstr, "\n", "", -1)
 }
@@ -79,8 +84,8 @@ func stringArray2Json(a []string) string {
 
 func addUserContext(file string) {
 	k := newKubeconfig(file)
-	result := k.chooseContext("Select Admin Context for adding UserCert")
-	fmt.Printf("You choose %q\n", result)
+	result := k.chooseContext("Select Admin Context for adding UserCert", os.Stderr)
+	fmt.Fprintf(os.Stderr, "You choose %q\n", result)
 	k.CurrentContext = result
 	err := clientcmd.WriteToFile(k.Config, file)
 	if err != nil {
@@ -96,26 +101,26 @@ func addUserContext(file string) {
 	groups := stringArrayInput("Groups(Comma separeted, no spaces): ", ",")
 	days := intInput("days until expiration             : ", 32)
 
-	fmt.Print("\n\nAdd User Context for:\n")
-	fmt.Printf("Context to add   : %s\n", k.CurrentContext)
-	fmt.Printf("user context name: %s@%s\n", username, k.getClusterName())
-	fmt.Printf("Username         : %s\n", username)
-	fmt.Printf("Groups           : %s\n", stringArray2Json(groups))
-	fmt.Printf("Days             : %d\n", days)
-	fmt.Print("\nOK (y/n)?")
+	fmt.Fprint(os.Stderr, "\n\nAdd User Context for:\n")
+	fmt.Fprintf(os.Stderr, "Context to add   : %s\n", k.CurrentContext)
+	fmt.Fprintf(os.Stderr, "user context name: %s@%s\n", username, k.getClusterName())
+	fmt.Fprintf(os.Stderr, "Username         : %s\n", username)
+	fmt.Fprintf(os.Stderr, "Groups           : %s\n", stringArray2Json(groups))
+	fmt.Fprintf(os.Stderr, "Days             : %d\n", days)
+	fmt.Fprint(os.Stderr, "\nOK (y/n)?")
 	reader := bufio.NewReader(os.Stdin)
 	char, _, _ := reader.ReadRune()
 	switch char {
 	case 'y':
 		addUserCert(file, int(days), username, groups...)
 	default:
-		fmt.Println("Exit without change!")
+		fmt.Fprintln(os.Stderr, "Exit without change!")
 	}
 }
 
 func deleteContext(file string) {
 	k := newKubeconfig(file)
-	result := k.chooseContext("Delete Context")
+	result := k.chooseContext("Delete Context", os.Stderr)
 
 	err := clientcmd.WriteToFile(k.Config, fmt.Sprintf("%s.bak", file))
 	if err != nil {
@@ -161,12 +166,14 @@ func main() {
 	showVersion := false
 	update := false
 	dryupd := false
+	dryRun := false
 	delete := false
 	addUser := false
 	addFile := ""
 	flag.BoolVar(&showVersion, "v", false, "Show version")
 	flag.BoolVar(&update, "u", false, "Update kc")
 	flag.BoolVar(&dryupd, "U", false, "Dry-run update kc")
+	flag.BoolVar(&dryRun, "n", false, "Only print selected context without changing it")
 	flag.BoolVar(&delete, "d", false, "Choose context to delete")
 	flag.BoolVar(&addUser, "au", false, "Add a user context")
 	flag.StringVar(&addFile, "a", "", "Merge this file into kubeconfig. Use - to read from stdin")
@@ -197,6 +204,6 @@ func main() {
 	case addFile != "":
 		mergeContext(file, addFile)
 	default:
-		chooseContext(file)
+		chooseContext(file, dryRun)
 	}
 }
